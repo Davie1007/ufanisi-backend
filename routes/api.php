@@ -10,3 +10,4 @@ Route::post('/mpesa/callback', [DonationController::class, 'callback']);
 
 // Member Route
 Route::post('/members', [MemberController::class, 'store']);
+Route::get('/members', [MemberController::class, 'index']);

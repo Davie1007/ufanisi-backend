@@ -23,4 +23,12 @@ class MemberController extends Controller
             'member' => $member
         ], 201);
     }
+
+    public function index()
+    {
+        // Return members ordered by newest first
+        return response()->json(Member::orderBy('created_at', 'desc')->get());
+    }
+
 }
+
