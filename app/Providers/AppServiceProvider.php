@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use App\Listeners\UpdateDonationOnPayment;
+use FelixMuhoro\Mpesa\Events\PaymentSuccessful;
+use FelixMuhoro\Mpesa\Events\PaymentFailed;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +22,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Event::listen(PaymentSuccessful::class, UpdateDonationOnPayment::class);
+        Event::listen(PaymentFailed::class, UpdateDonationOnPayment::class);
     }
 }

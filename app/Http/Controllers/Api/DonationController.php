@@ -5,77 +5,64 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Donation;
 use FelixMuhoro\Mpesa\Facades\Mpesa;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class DonationController extends Controller
 {
-    public function initiate(Request $request)
+    public function initiate(Request $request): JsonResponse
     {
-        $request->validate([
-            'phone' => 'required|string', // e.g., 254712345678
-            'amount' => 'required|numeric|min:1',
+        $validated = $request->validate([
+            'name' => 'nullable|string|max:255',
+            'email' => 'nullable|email|max:255',
+            'phone' => 'required|string|regex:/^254[17]\d{8}$/', // Format: 254712345678
+            'amount' => 'required|numeric|min:1|max:150000',
+            'type' => 'nullable|string|max:100',
         ]);
 
         try {
-            // Initiate STK Push
             $response = Mpesa::stkPush(
-                phone: $request->phone,
-                amount: $request->amount,
+                phone: $validated['phone'],
+                amount: $validated['amount'],
                 reference: 'DONATION-' . time(),
                 description: 'Donation to Ufanisi Foundation'
             );
 
             if ($response->accepted()) {
-                // Save the pending transaction
                 Donation::create([
-                    'phone_number' => $request->phone,
-                    'amount' => $request->amount,
+                    'name' => $validated['name'] ?? null,
+                    'email' => $validated['email'] ?? null,
+                    'phone_number' => $validated['phone'],
+                    'amount' => $validated['amount'],
+                    'type' => $validated['type'] ?? 'One-time Donation',
                     'checkout_request_id' => $response->checkoutRequestId,
                     'status' => 'pending',
                 ]);
 
                 return response()->json([
                     'message' => 'STK Push sent. Please enter your M-Pesa PIN.',
-                    'checkout_request_id' => $response->checkoutRequestId
-                ]);
+                    'checkout_request_id' => $response->checkoutRequestId,
+                ], 202);
             }
 
             return response()->json(['error' => 'M-Pesa request rejected'], 400);
-
         } catch (\Exception $e) {
             Log::error('M-Pesa STK Error: ' . $e->getMessage());
             return response()->json(['error' => 'Failed to initiate payment'], 500);
         }
     }
 
-    // Safaricom will call this URL automatically after the user enters their PIN
-    public function callback(Request $request)
+    /**
+     * Safaricom callback endpoint.
+     * The package ships this route at /mpesa/callback/stk by default,
+     * but you can also define your own and listen to events.
+     * For simplicity, we're using the package's event system (see below).
+     */
+    public function callback(Request $request): JsonResponse
     {
-        $data = $request->all();
-        Log::info('M-Pesa Callback:', $data);
-
-        $checkoutRequestId = $data['Body']['stkCallback']['CheckoutRequestID'] ?? null;
-        $resultCode = $data['Body']['stkCallback']['ResultCode'] ?? null;
-
-        if ($checkoutRequestId) {
-            $donation = Donation::where('checkout_request_id', $checkoutRequestId)->first();
-
-            if ($donation) {
-                if ($resultCode == 0) {
-                    // Success
-                    $receipt = $data['Body']['stkCallback']['CallbackMetadata']['Item'][1]['Value'] ?? null;
-                    $donation->update([
-                        'status' => 'success',
-                        'mpesa_receipt' => $receipt
-                    ]);
-                } else {
-                    // Failed (cancelled, insufficient funds, etc.)
-                    $donation->update(['status' => 'failed']);
-                }
-            }
-        }
-
+        // The package handles the callback internally and dispatches events.
+        // We just return a 200 to acknowledge receipt.
         return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
     }
 }
