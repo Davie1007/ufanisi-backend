@@ -11,12 +11,11 @@ class MemberController extends Controller
 {
     /**
      * Paginated list of members.
-     * GET /api/members?page=1&per_page=15
      */
     public function index(Request $request): JsonResponse
     {
         $perPage = min((int) $request->query('per_page', 15), 50);
-        
+
         $members = Member::active()
             ->orderBy('created_at', 'desc')
             ->paginate($perPage);
@@ -28,11 +27,25 @@ class MemberController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:members,email',
-            'phone' => 'required|string|regex:/^254[17]\d{8}$/',
+            'email' => 'required|email',
+            'phone' => 'required|string',
         ]);
 
-        $member = Member::create($validated);
+        // Normalize phone just in case
+        $phone = $validated['phone'];
+        if (str_starts_with($phone, '0')) {
+            $phone = '254' . substr($phone, 1);
+        }
+
+        // updateOrCreate prevents a crash if they already paid with this email
+        $member = Member::updateOrCreate(
+            ['email' => $validated['email']],
+            [
+                'name' => $validated['name'],
+                'phone' => $phone,
+                'is_active' => true
+            ]
+        );
 
         return response()->json([
             'message' => 'Welcome to the Ufanisi family!',
