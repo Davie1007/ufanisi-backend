@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\MembershipWelcome;
 use App\Models\Member;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 
 class MemberController extends Controller
 {
@@ -46,6 +48,11 @@ class MemberController extends Controller
                 'is_active' => true
             ]
         );
+
+        try {
+            Mail::to($member->email)->send(new MembershipWelcome($member));
+        } catch (\Exception $e) {
+        }
 
         return response()->json([
             'message' => 'Welcome to the Ufanisi family!',

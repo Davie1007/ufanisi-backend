@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\ContactFormSubmitted;
 use App\Models\ContactMessage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 
 class ContactController extends Controller
 {
@@ -18,7 +20,12 @@ class ContactController extends Controller
             'message' => 'required|string|max:5000',
         ]);
 
-        ContactMessage::create($validated);
+        $message = ContactMessage::create($validated);
+
+        try {
+            Mail::to(config('mail.admin_address'))->send(new ContactFormSubmitted($message));
+        } catch (\Exception $e) {
+        }
 
         return response()->json([
             'message' => 'Thank you for reaching out. We will get back to you within 24-48 hours.',

@@ -123,4 +123,8 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:4200'),
+
+    'admin_address' => env('MAIL_ADMIN_ADDRESS', 'admin@ufanisifoundation.org'),
+
 ];

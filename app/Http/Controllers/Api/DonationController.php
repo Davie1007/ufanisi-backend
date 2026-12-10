@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Donation;
+use App\Models\Event;
 use FelixMuhoro\Mpesa\Facades\Mpesa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,16 +17,34 @@ class DonationController extends Controller
         $validated = $request->validate([
             'name' => 'nullable|string|max:255',
             'email' => 'nullable|email|max:255',
-            // Accepts 2547... or 071...
             'phone' => ['required', 'string', 'regex:/^(254|0)[17]\d{8}$/'],
             'amount' => 'required|numeric|min:1|max:150000',
             'type' => 'nullable|string|max:100',
         ]);
 
-        // Normalize phone to 254...
         $phone = $validated['phone'];
         if (str_starts_with($phone, '0')) {
             $phone = '254' . substr($phone, 1);
+        }
+
+        // 1. Try to get an upcoming event
+        $event = Event::upcoming()->first();
+
+        // 2. If none, try to get the latest event (even if completed)
+        if (!$event) {
+            $event = Event::latest('starts_at')->first();
+        }
+
+        // 3. If still none (fresh install), create a generic one
+        if (!$event) {
+            $event = Event::create([
+                'title' => 'General Donations',
+                'venue' => 'Online',
+                'latitude' => -1.286389,
+                'longitude' => 36.817223,
+                'starts_at' => now()->addYear(),
+                'status' => 'upcoming',
+            ]);
         }
 
         try {
@@ -38,11 +57,11 @@ class DonationController extends Controller
 
             if ($response->accepted()) {
                 Donation::create([
+                    'event_id' => $event->id, // Always attached to an event
                     'name' => $validated['name'] ?? null,
                     'email' => $validated['email'] ?? null,
                     'phone_number' => $phone,
                     'amount' => $validated['amount'],
-                    // Save the tier type here (e.g., 'Basic Needs', 'Monthly Sponsorship')
                     'type' => $validated['type'] ?? 'One-time Donation',
                     'checkout_request_id' => $response->checkoutRequestId,
                     'status' => 'pending',
@@ -61,11 +80,6 @@ class DonationController extends Controller
         }
     }
 
-    public function callback(Request $request): JsonResponse
-    {
-        return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
-    }
-
     public function checkStatus($checkoutRequestId): JsonResponse
     {
         $donation = Donation::where('checkout_request_id', $checkoutRequestId)->first();
@@ -75,9 +89,38 @@ class DonationController extends Controller
         }
 
         return response()->json([
-            'status' => $donation->status, // 'pending', 'success', or 'failed'
+            'status' => $donation->status,
             'receipt' => $donation->mpesa_receipt,
         ]);
     }
 
+    public function checkByPhone(Request $request): JsonResponse
+    {
+        $request->validate(['phone' => 'required|string']);
+
+        $phone = $request->query('phone');
+        if (str_starts_with($phone, '0')) {
+            $phone = '254' . substr($phone, 1);
+        }
+
+        $donation = Donation::where('phone_number', $phone)
+            ->orderBy('created_at', 'desc')
+            ->first();
+
+        if (!$donation) {
+            return response()->json(['status' => 'not_found']);
+        }
+
+        return response()->json([
+            'status' => $donation->status,
+            'amount' => $donation->amount,
+            'receipt' => $donation->mpesa_receipt,
+            'created_at' => $donation->created_at->toIso8601String(),
+        ]);
+    }
+
+    public function callback(Request $request): JsonResponse
+    {
+        return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
+    }
 }

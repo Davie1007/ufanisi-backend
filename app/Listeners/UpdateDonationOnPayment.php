@@ -3,6 +3,7 @@
 namespace App\Listeners;
 
 use App\Models\Donation;
+use App\Models\FinancialRecord;
 use FelixMuhoro\Mpesa\Events\PaymentSuccessful;
 use FelixMuhoro\Mpesa\Events\PaymentFailed;
 use Illuminate\Support\Facades\Log;
@@ -11,23 +12,15 @@ class UpdateDonationOnPayment
 {
     public function handle(PaymentSuccessful|PaymentFailed $event): void
     {
-        // The package provides the checkout ID in the event payload
         $checkoutRequestId = $event->payload->checkoutRequestId ?? null;
 
         if (!$checkoutRequestId) {
-            Log::warning('M-Pesa callback missing CheckoutRequestID');
             return;
         }
 
         $donation = Donation::where('checkout_request_id', $checkoutRequestId)->first();
 
-        if (!$donation) {
-            Log::warning('Donation not found for callback', ['checkout_id' => $checkoutRequestId]);
-            return;
-        }
-
-        // Prevent double-processing
-        if ($donation->status !== 'pending') {
+        if (!$donation || $donation->status !== 'pending') {
             return;
         }
 
@@ -36,10 +29,19 @@ class UpdateDonationOnPayment
                 'status' => 'success',
                 'mpesa_receipt' => $event->payload->mpesaReceiptNumber,
             ]);
-            Log::info('Donation successful', ['id' => $donation->id]);
+
+            // Create a financial record automatically
+            FinancialRecord::create([
+                'type' => 'income',
+                'category' => $donation->type, // 'One-time Donation', 'Monthly Sponsorship', etc.
+                'description' => 'M-Pesa receipt: ' . ($donation->mpesa_receipt ?? 'N/A') . ' from ' . ($donation->name ?? 'Anonymous'),
+                'amount' => $donation->amount,
+                'record_date' => now(),
+            ]);
+
+            Log::info('Donation success + financial record created', ['id' => $donation->id]);
         } else {
             $donation->update(['status' => 'failed']);
-            Log::info('Donation failed', ['id' => $donation->id]);
         }
     }
 }

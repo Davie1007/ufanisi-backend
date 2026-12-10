@@ -12,6 +12,11 @@ class Donation extends Model
         'mpesa_receipt', 'checkout_request_id', 'status'
     ];
 
+    public function event()
+    {
+        return $this->belongsTo(Event::class);
+    }
+
     protected $casts = [
         'amount' => 'decimal:2',
     ];
@@ -27,4 +32,5 @@ class Donation extends Model
     {
         return $query->where('type', 'Membership Fee');
     }
+
 }
