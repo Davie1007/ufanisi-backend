@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 // Donations (M-Pesa STK Push)
 Route::post('/donate', [DonationController::class, 'initiate']);
+Route::get('/donate/status/{checkoutRequestId}', [DonationController::class, 'checkStatus']);
 
 // Members
 Route::get('/members', [MemberController::class, 'index']); // Paginated

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Event; // <--- ADD THIS LINE
 use App\Listeners\UpdateDonationOnPayment;
 use FelixMuhoro\Mpesa\Events\PaymentSuccessful;
 use FelixMuhoro\Mpesa\Events\PaymentFailed;
